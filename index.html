@@ -35,16 +35,20 @@ button.secondary{background:#233b4d;color:#e5f7ff;border:1px solid #45677b}
 #endTitle{font-size:38px;font-weight:900;margin-bottom:10px}
 #hitmarker{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:28px;color:#fff;opacity:0;text-shadow:0 0 8px #ffcf70}#toast{position:absolute;top:23%;left:50%;transform:translateX(-50%);background:#091724dd;border:1px solid #62e8ff;padding:10px 18px;border-radius:8px;opacity:0;transition:opacity .2s}
 .hidden{display:none!important}
+#keyPanel{position:fixed;inset:0;z-index:20;background:#020811eF;display:flex;align-items:center;justify-content:center;padding:16px}
+#keyPanel .keybox{width:min(650px,96vw);max-height:90vh;overflow:auto;background:#0b1b2a;border:1px solid #62e8ff;border-radius:14px;padding:22px;box-shadow:0 20px 70px #000b}
+.keyrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #ffffff18}.keyrow span{font-size:14px}.keyrow button{min-width:105px;padding:9px 12px}.keyrow button.waiting{background:#ffb45f}.keyactions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+#aimLabel{position:absolute;left:50%;top:calc(50% + 24px);transform:translateX(-50%);font-size:10px;letter-spacing:2px;color:#8cecff;display:none}
 @media(max-width:600px){#help{font-size:10px}#minimap{width:110px;height:110px}#ringdot{width:65px;height:65px;left:20px;top:20px}#mapdot{left:51px;top:51px}#leftHud{min-width:175px;left:8px;bottom:8px;padding:8px}#rightHud{right:8px;bottom:8px;padding:8px} }
 </style>
 </head>
 <body>
 <div id="game"></div>
 <div id="hud" class="hidden">
- <div id="help">WASD : déplacement · ESPACE : saut<br>SHIFT : sprint · C : glissade<br>SOURIS : viser/tirer · R : recharger<br>E : ramasser · 1/2 : arme</div>
+ <div id="help">WASD : déplacement · ESPACE : saut<br>SHIFT : sprint · C : glissade<br>CLIC DROIT : viser · CLIC GAUCHE : tirer<br>Touches configurables dans le menu</div>
  <div class="top"><div id="phase">DÉPLOIEMENT</div><div id="status">60 COMBATTANTS RESTANTS</div></div>
  <div id="minimap"><div id="ringdot"></div><div id="mapdot"></div></div>
- <div id="crosshair"></div><div id="hitmarker">✕</div><div id="prompt">Clique dans le jeu pour verrouiller la souris</div><div id="toast"></div>
+ <div id="crosshair"></div><div id="aimLabel">VISÉE</div><div id="hitmarker">✕</div><div id="prompt">Clique dans le jeu pour verrouiller la souris</div><div id="toast"></div>
  <div id="leftHud">
   <div class="stat"><span>SANTÉ</span><b id="healthText">100</b></div><div class="bar"><div class="fill" id="healthBar"></div></div>
   <div class="stat"><span>BOUCLIER</span><b id="shieldText">50</b></div><div class="bar"><div class="fill" id="shieldBar" style="background:#5dbdff;width:50%"></div></div>
@@ -62,17 +66,25 @@ button.secondary{background:#233b4d;color:#e5f7ff;border:1px solid #45677b}
    <div class="field"><label>DIFFICULTÉ</label><select id="difficulty"><option value=".65">Recrue</option><option value="1" selected>Standard</option><option value="1.35">Vétéran</option></select></div>
   </div>
   <div class="row"><div class="field"><label>SENSIBILITÉ SOURIS</label><input id="sens" type="range" min=".5" max="2.5" step=".1" value="1"></div></div>
-  <div class="actions"><button id="start">LANCER LA PARTIE</button><button class="secondary" id="how">COMMANDES</button></div>
+  <div class="actions"><button id="start">LANCER LA PARTIE</button><button class="secondary" id="how">COMMANDES</button><button class="secondary" id="openKeys">PERSONNALISER LES TOUCHES</button></div>
   <p class="small" style="margin-top:18px">Prototype jouable : carte 3D générée, bots, loot, zone, armes, largage et modes solo/escouade. Les parties en ligne et les 60 vrais joueurs ne sont pas inclus.</p>
  </div>
  <div class="panel hidden" id="end"><div id="endTitle">PARTIE TERMINÉE</div><p id="endText"></p><div class="actions"><button id="again">REJOUER</button><button class="secondary" id="back">MENU</button></div></div>
 </div>
+<div id="keyPanel" class="hidden"><div class="keybox"><h2>PERSONNALISER LES TOUCHES</h2><p class="small">Clique sur une touche puis appuie sur la nouvelle. Les réglages sont conservés sur cet appareil.</p><div id="keyRows"></div><div class="keyactions"><button id="resetKeys" class="secondary">RÉINITIALISER</button><button id="closeKeys">TERMINÉ</button></div></div></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 const $=id=>document.getElementById(id);
 let scene,camera,renderer,clock,player,bots=[],loot=[],keys={},running=false,mode='solo',difficulty=1;
-let health=100,shield=50,kills=0,ammo=24,reserve=120,weapon=0,fireCd=0,reloadTimer=0,ringRadius=115,ringTimer=0,elapsed=0,phase=0,velY=0,onGround=true,sliding=0,dropTimer=0,toastTimer=0;
+let health=100,shield=50,kills=0,ammo=24,reserve=120,weapon=0,fireCd=0,reloadTimer=0,ringRadius=115,ringTimer=0,elapsed=0,phase=0,velY=0,onGround=true,sliding=0,dropTimer=0,toastTimer=0,aiming=false,aimFov=78,waitingKey=null;
+const defaultBinds={forward:'KeyW',back:'KeyS',left:'KeyA',right:'KeyD',jump:'Space',sprint:'ShiftLeft',slide:'KeyC',interact:'KeyE',reload:'KeyR',weapon1:'Digit1',weapon2:'Digit2'};
+let binds={...defaultBinds};try{binds={...binds,...JSON.parse(localStorage.getItem('frontierBinds')||'{}')}}catch{}
+const bindLabels={forward:'Avancer',back:'Reculer',left:'Aller à gauche',right:'Aller à droite',jump:'Sauter',sprint:'Sprint',slide:'Glissade',interact:'Ramasser / interagir',reload:'Recharger',weapon1:'Arme 1',weapon2:'Arme 2'};
+const keyName=code=>({Space:'ESPACE',ShiftLeft:'MAJ gauche',ShiftRight:'MAJ droite',ControlLeft:'CTRL gauche',AltLeft:'ALT gauche'}[code]||code.replace(/^Key/,'').replace(/^Digit/,'').toUpperCase());
+function renderKeyRows(){const root=$('keyRows');root.innerHTML='';for(const [action,label] of Object.entries(bindLabels)){const row=document.createElement('div');row.className='keyrow';const name=document.createElement('span');name.textContent=label;const btn=document.createElement('button');btn.className='secondary';btn.textContent=keyName(binds[action]);btn.onclick=()=>{waitingKey=action;renderKeyRows();};if(waitingKey===action){btn.classList.add('waiting');btn.textContent='APPUYER…'}row.append(name,btn);root.append(row)}}
+function setBind(action,code){if(Object.entries(binds).some(([k,v])=>k!==action&&v===code)){showToast('Cette touche est déjà utilisée');return}binds[action]=code;localStorage.setItem('frontierBinds',JSON.stringify(binds));waitingKey=null;renderKeyRows()}
+const down=a=>!!keys[binds[a]];
 const weapons=[{name:'CARABINE R-301',mag:24,max:24,damage:18,rate:.105,range:105},{name:'FUSIL À POMPE EVA',mag:8,max:8,damage:12,rate:.72,range:27}];
 const worldSize=260,botCount=24;
 const mats={ground:new THREE.MeshStandardMaterial({color:0x64745b,roughness:1}),building:new THREE.MeshStandardMaterial({color:0x536574,roughness:.85}),dark:new THREE.MeshStandardMaterial({color:0x263746,roughness:.9}),accent:new THREE.MeshStandardMaterial({color:0x42c7dd,metalness:.3,roughness:.5}),red:new THREE.MeshStandardMaterial({color:0xb94f42}),green:new THREE.MeshStandardMaterial({color:0x4cae84}),loot:new THREE.MeshStandardMaterial({color:0x54d9ed,emissive:0x123344})};
@@ -138,16 +150,16 @@ function shoot(){if(!running||document.pointerLockElement!==renderer.domElement)
 }
 function reload(){if(reloadTimer>0||ammo===weapons[weapon].max||reserve<=0)return;reloadTimer=1.35;showToast('RECHARGEMENT…')}
 function interact(){let l=nearestLoot();if(!l)return;if(l.userData.type==='ammo'){reserve+=36;showToast('+36 MUNITIONS')}else{shield=Math.min(100,shield+35);showToast('BOUCLIER RECHARGÉ')}scene.remove(l);loot=loot.filter(x=>x!==l)}
-function update(dt){if(!running)return;elapsed+=dt;if(fireCd>0)fireCd-=dt;if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){let need=weapons[weapon].max-ammo,take=Math.min(need,reserve);ammo+=take;reserve-=take}}
+function update(dt){if(!running)return;elapsed+=dt;const targetFov=aiming?48:78;camera.fov=THREE.MathUtils.damp(camera.fov,targetFov,12,dt);camera.updateProjectionMatrix();if(weaponRig){weaponRig.position.x=THREE.MathUtils.damp(weaponRig.position.x,aiming?-.12:0,14,dt);weaponRig.position.y=THREE.MathUtils.damp(weaponRig.position.y,aiming?-.025:0,14,dt);weaponRig.scale.setScalar(THREE.MathUtils.damp(weaponRig.scale.x,aiming?.82:1,14,dt));}if(fireCd>0)fireCd-=dt;if(reloadTimer>0){reloadTimer-=dt;if(reloadTimer<=0){let need=weapons[weapon].max-ammo,take=Math.min(need,reserve);ammo+=take;reserve-=take}}
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').style.opacity=0}
  for(let arr of [tracers,impacts])for(let i=arr.length-1;i>=0;i--){arr[i].life-=dt;if(arr[i].life<=0){scene.remove(arr[i].obj);arr[i].obj.geometry?.dispose();arr[i].obj.material?.dispose();arr.splice(i,1)}}
- const speed=keys.ShiftLeft?13:7.5;let forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);forward.y=0;forward.normalize();let right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();let move=new THREE.Vector3();if(keys.KeyW)move.add(forward);if(keys.KeyS)move.sub(forward);if(keys.KeyD)move.add(right);if(keys.KeyA)move.sub(right);if(move.lengthSq())move.normalize();
- if(keys.KeyC&&onGround&&move.lengthSq())sliding=.65;if(sliding>0)sliding-=dt;
+ const speed=down('sprint')?13:7.5;let forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);forward.y=0;forward.normalize();let right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();let move=new THREE.Vector3();if(down('forward'))move.add(forward);if(down('back'))move.sub(forward);if(down('right'))move.add(right);if(down('left'))move.sub(right);if(move.lengthSq())move.normalize();
+ if(down('slide')&&onGround&&move.lengthSq()&&sliding<=0)sliding=.65;if(sliding>0)sliding-=dt;
  let sp=sliding>0?17:speed;const oldX=player.position.x,oldZ=player.position.z;player.position.addScaledVector(move,sp*dt);
  // Collision joueur/murs : on annule l'axe qui pénètre dans une paroi.
  const px=player.position.x,pz=player.position.z;let blocked=false;for(const box of obstacles){if(px+.48>box.min.x&&px-.48<box.max.x&&pz+.48>box.min.z&&pz-.48<box.max.z&&player.position.y<box.max.y+.2&&player.position.y+1.8>box.min.y){blocked=true;break}}if(blocked){player.position.x=oldX;player.position.z=oldZ}
  player.position.x=THREE.MathUtils.clamp(player.position.x,-worldSize+5,worldSize-5);player.position.z=THREE.MathUtils.clamp(player.position.z,-worldSize+5,worldSize-5);
- if(keys.Space&&onGround){velY=8;onGround=false;keys.Space=false}velY-=20*dt;player.position.y+=velY*dt;if(player.position.y<0){player.position.y=0;velY=0;onGround=true}
+ if(down('jump')&&onGround){velY=8;onGround=false;keys[binds.jump]=false}velY-=20*dt;player.position.y+=velY*dt;if(player.position.y<0){player.position.y=0;velY=0;onGround=true}
  camera.position.set(player.position.x,player.position.y+(sliding>0?.95:1.65),player.position.z);
  player.rotation.y=camera.rotation.y;
  // Bots autonomes : recherche de la cible ennemie la plus proche, y compris les autres bots.
@@ -172,12 +184,15 @@ function animate(){if(!running)return;requestAnimationFrame(animate);let dt=Math
 function endGame(win){running=false;document.exitPointerLock?.();$('hud').classList.add('hidden');$('overlay').classList.remove('hidden');$('menu').classList.add('hidden');$('end').classList.remove('hidden');$('endTitle').textContent=win?'VICTOIRE ROYALE':'ÉLIMINÉ';$('endText').textContent=`Éliminations : ${kills} · ${bots.filter(b=>b.alive).length+1} combattants encore en vie.`}
 function backMenu(){$('end').classList.add('hidden');$('menu').classList.remove('hidden')}
 $('start').onclick=startGame;$('again').onclick=startGame;$('back').onclick=backMenu;
-$('how').onclick=()=>alert('WASD : bouger | Espace : sauter | Shift : sprinter | C : glisser | Souris : viser et tirer | R : recharger | E : loot | 1/2 : changer d’arme. Échap : libérer la souris.');
-document.addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyE'&&running)interact();if(e.code==='KeyR')reload();if(e.code==='Digit1'||e.code==='Digit2'){weapon=e.code==='Digit1'?0:1;ammo=Math.min(ammo,weapons[weapon].max);if(weaponRig){weaponRig.rotation.z=weapon===1?-.08:0;weaponRig.scale.setScalar(weapon===1?1.08:1)}}});
+$('how').onclick=()=>alert('Touches configurables dans PERSONNALISER LES TOUCHES. Clic gauche : tirer | Clic droit maintenu : viser | Souris : regarder | Échap : libérer la souris.');
+document.addEventListener('keydown',e=>{keys[e.code]=true;if(waitingKey){e.preventDefault();setBind(waitingKey,e.code);return}if(e.code===binds.interact&&running)interact();if(e.code===binds.reload)reload();if(e.code===binds.weapon1||e.code===binds.weapon2){weapon=e.code===binds.weapon1?0:1;ammo=Math.min(ammo,weapons[weapon].max);if(weaponRig){weaponRig.rotation.z=weapon===1?-.08:0;weaponRig.scale.setScalar(weapon===1?1.08:1)}}});
 document.addEventListener('keyup',e=>keys[e.code]=false);
-document.addEventListener('mousemove',e=>{if(running&&document.pointerLockElement===renderer.domElement){let s=Number($('sens').value)*.002;camera.rotation.order='YXZ';camera.rotation.y-=e.movementX*s;camera.rotation.x-=e.movementY*s;camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x,-1.45,1.45)}});
-document.addEventListener('mousedown',()=>{if(running){renderer.domElement.requestPointerLock?.();shoot()}});
+document.addEventListener('mousemove',e=>{if(running&&document.pointerLockElement===renderer.domElement){let s=Number($('sens').value)*(aiming?.55:1)*.002;camera.rotation.order='YXZ';camera.rotation.y-=e.movementX*s;camera.rotation.x-=e.movementY*s;camera.rotation.x=THREE.MathUtils.clamp(camera.rotation.x,-1.45,1.45)}});
+document.addEventListener('mousedown',e=>{if(!running)return;if(e.button===0){if(document.pointerLockElement!==renderer.domElement){renderer.domElement.requestPointerLock?.();return}shoot()}else if(e.button===2&&document.pointerLockElement===renderer.domElement){aiming=true;$('aimLabel').style.display='block'}});
+document.addEventListener('mouseup',e=>{if(e.button===2){aiming=false;$('aimLabel').style.display='none'}});
 document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('pointerlockchange',()=>{if(document.pointerLockElement!==renderer.domElement){aiming=false;$('aimLabel').style.display='none'}});
+$('openKeys').onclick=()=>{$('keyPanel').classList.remove('hidden');renderKeyRows()};$('closeKeys').onclick=()=>{$('keyPanel').classList.add('hidden');waitingKey=null};$('resetKeys').onclick=()=>{binds={...defaultBinds};localStorage.setItem('frontierBinds',JSON.stringify(binds));waitingKey=null;renderKeyRows()};
 addEventListener('resize',()=>{if(camera&&renderer){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}});
 </script>
 </body></html>
