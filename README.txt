@@ -1,9 +1,10 @@
-FRONTIER ARENA V3
-1. Décompressez l'archive.
-2. Remplacez le fichier index.html à la racine de votre dépôt GitHub par celui du dossier.
-3. Conservez les autres fichiers si vous en avez.
-4. Attendez le déploiement GitHub Pages puis rechargez le site (Ctrl+F5).
+FRONTIER ARENA — VERSION 4
 
-Commandes par défaut : WASD, Espace, Maj, C, E, R, 1, 2.
-Le menu permet de personnaliser les touches. Les réglages sont conservés dans le navigateur.
-Three.js est chargé depuis jsDelivr : une connexion Internet est nécessaire.
+Remplace le index.html à la racine de ton dépôt GitHub Pages par celui-ci.
+Conserve une copie de ta V2 avant remplacement.
+
+Ajouts V4 : arme 3D visible en vue subjective, flash de bouche, traînées de tir et marqueurs d'impact, bâtiments creux avec entrée, bots qui ciblent aussi les autres bots et équipes alliées ignorées en mode escouade.
+
+Le jeu reste un prototype navigateur solo avec bots IA. Il ne contient pas de multijoueur réseau, de modèles/animations AAA ni de système de navigation avancé dans les bâtiments. Three.js est chargé depuis un CDN : connexion Internet nécessaire.
+
+Commandes : WASD, espace, Shift, C, souris, clic gauche, R, E, 1/2.
